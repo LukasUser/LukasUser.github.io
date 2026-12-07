@@ -49,7 +49,11 @@
   #gl { width: 100%; height: 100%; display: block; }
   body.nogl #stage { background: linear-gradient(180deg, #2a3366 0%, #93567a 45%, #f39a62 70%, #1c1a22 100%); }
 
-  #loader { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: var(--bg); transition: opacity .8s ease, visibility .8s; font-family: var(--mono); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
+  /* ASCII shark: the first screen. Black, fixed, fades out as you scroll into the 3D floor. */
+  #ascii { position: fixed; inset: 0; z-index: 6; background: #000; pointer-events: none; }
+  #ac { width: 100%; height: 100%; display: block; }
+
+  #loader { position: fixed; inset: 0; z-index: 30; display: grid; place-items: end center; padding-bottom: 104px; pointer-events: none; background: transparent; transition: opacity .8s ease, visibility .8s; font-family: var(--mono); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--dim); }
   #loader span::after { content: ''; display: inline-block; width: 7px; height: 12px; margin-left: 6px; background: var(--amber); vertical-align: -1px; animation: blink 1s steps(2) infinite; }
   body.ready #loader { opacity: 0; visibility: hidden; }
   @keyframes blink { 50% { opacity: 0; } }
@@ -152,7 +156,158 @@
 <body>
 
 <div id="stage"><canvas id="gl" aria-hidden="true"></canvas></div>
+<div id="ascii" aria-hidden="true"><canvas id="ac"></canvas></div>
 <div id="loader"><span>Opening the floor</span></div>
+
+<script>
+/* =========================================================
+   ASCII shark: a procedural shark drawn as text, swimming a
+   figure-eight across a black screen, with a fading wake.
+   Plain script (not part of the Three.js module) so it shows instantly.
+   ========================================================= */
+(() => {
+  const wrap = document.getElementById('ascii'), cv = document.getElementById('ac'), ctx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const COL = ['#ff4a3d', '#d02424', '#7a1212'];            // bright, mid, dim reds
+  const RAMP = ' .:-=+*#%@';
+  const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+  const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+
+  let W, H, dpr, fs, cw, ch, cols, rows, buf, rowBuf, plankton = [];
+
+  function size() {
+    dpr = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    fs = W < 700 ? 9 : 13;
+    ctx.font = fs + 'px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace';
+    ctx.textBaseline = 'top';
+    cw = ctx.measureText('M').width; ch = Math.round(fs * 1.05);
+    cols = Math.ceil(W / cw) + 1; rows = Math.ceil(H / ch) + 1;
+    buf = new Float32Array(cols * rows);
+    rowBuf = [0, 1, 2].map(() => new Array(cols));
+    plankton = Array.from({ length: Math.round(cols * rows / 110) }, () => ({ x: Math.random() * W, y: Math.random() * H, s: .4 + Math.random(), p: Math.random() * 6.28, d: .1 + Math.random() * .16 }));
+  }
+
+  // Shark in its own frame: u runs nose(0) -> tail tip(1), v is up toward the back fin.
+  // Returns how "dense" that spot is, 0..1, which becomes the character.
+  function sharkD(u, v, t, ph) {
+    if (u < 0 || u > 1) return 0;
+    v -= .05 * Math.sin(u * 5.4 - t * 3.1 + ph) * Math.pow(u, 1.5);        // swimming wave, stronger toward the tail
+    let d = 0;
+    const bu = u / .8;
+    const w = bu <= 1 ? .1 * Math.pow(Math.max(Math.sin(Math.PI * Math.pow(bu, .7)), 0), .8) + .022 * bu : 0;
+    if (bu <= 1 && Math.abs(v) <= w) {
+      const e = (w - Math.abs(v)) / w;
+      d = (.55 + .3 * clamp(v / w, -1, 1)) * (.35 + .65 * sstep(0, .55, e));
+      if (u > .2 && u < .27 && Math.sin((u - .2) * 90) > .55 && Math.abs(v) < .7 * w) d *= .3;   // gill slits
+      if ((u - .08) * (u - .08) + (v - .028) * (v - .028) < .00018) d = 0;                       // eye
+    }
+    if (u > .29 && u < .47) {                                                                      // dorsal fin
+      const h = u < .39 ? .125 * (u - .29) / .1 : .125 * Math.max(0, (.47 - u) / .08);
+      if (v > w - .012 && v < w + h) d = Math.max(d, .35 + .5 * (1 - (v - w) / (h + .001)));
+    }
+    if (u > .31 && u < .54) {                                                                      // pectoral fin
+      const h = u < .46 ? .14 * (u - .31) / .15 : .14 * Math.max(0, (.54 - u) / .08);
+      if (v < -w + .012 && v > -w - h) d = Math.max(d, .3 + .35 * (1 - (-v - w) / (h + .001)));
+    }
+    if (u > .6 && u < .68 && v > w - .01 && v < w + .035 * (1 - Math.abs(u - .64) / .04)) d = Math.max(d, .5);   // 2nd dorsal
+    if (u > .63 && u < .71 && v < -w + .01 && v > -w - .04 * (1 - Math.abs(u - .67) / .04)) d = Math.max(d, .45); // anal fin
+    if (u >= .78) {                                                                                // tail, notched crescent
+      const s = (u - .78) / .22, a = Math.abs(v), lim = v > 0 ? .17 : .125;
+      if (a <= .02 + (lim - .02) * s && s <= .5 + .5 * (a / lim)) d = Math.max(d, .45 + .35 * (1 - s));
+    }
+    return d;
+  }
+
+  // one shark: centre path, size and brightness
+  function drawShark(cx, cy, hx, hy, L, t, ph, bright) {
+    const sp = Math.hypot(hx, hy) || 1; hx /= sp; hy /= sp;
+    const side = clamp(hx * 2.6, -1, 1), sgn = side >= 0 ? 1 : -1, vs = Math.max(Math.abs(side), .12);
+    const nx = hy * sgn, ny = -hx * sgn;                       // unit vector toward the shark's back
+    const R = .64 * L;
+    const i0 = Math.max(0, Math.floor((cx - R) / cw)), i1 = Math.min(cols - 1, Math.ceil((cx + R) / cw));
+    const j0 = Math.max(0, Math.floor((cy - R) / ch)), j1 = Math.min(rows - 1, Math.ceil((cy + R) / ch));
+    for (let j = j0; j <= j1; j++) {
+      const py = j * ch + ch / 2 - cy;
+      for (let i = i0; i <= i1; i++) {
+        const px = i * cw + cw / 2 - cx;
+        const u = .5 - (px * hx + py * hy) / L;
+        if (u < 0 || u > 1) continue;
+        const v = (px * nx + py * ny) / (L * vs);
+        if (v > .3 || v < -.3) continue;
+        const d = sharkD(u, v, t, ph) * bright;
+        const k = j * cols + i;
+        if (d > buf[k]) buf[k] = d;
+      }
+    }
+  }
+
+  function render() {
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    for (let j = 0; j < rows; j++) {
+      for (let k = 0; k < 3; k++) rowBuf[k].fill(' ');
+      let any = false;
+      for (let i = 0; i < cols; i++) {
+        const d = buf[j * cols + i], idx = Math.min(9, (d * 10) | 0);
+        if (idx < 1) continue;
+        rowBuf[idx >= 6 ? 0 : idx >= 3 ? 1 : 2][i] = RAMP[idx]; any = true;
+      }
+      if (!any) continue;
+      for (let k = 2; k >= 0; k--) { ctx.fillStyle = COL[k]; ctx.fillText(rowBuf[k].join(''), 0, j * ch); }
+    }
+  }
+
+  function step(t) {
+    for (let i = 0; i < buf.length; i++) buf[i] *= .8;                    // wake fades behind the shark
+    const small = W < 700;
+    // distant shark (smaller, dimmer, own path)
+    {
+      const w = .17, x = W * .5 + W * .42 * Math.cos(w * t + 2.2), y = H * .5 + H * .2 * Math.sin(2 * w * t + 1.1);
+      drawShark(x, y, -W * .42 * w * Math.sin(w * t + 2.2), 2 * H * .2 * w * Math.cos(2 * w * t + 1.1), (small ? .36 : .17) * W, t, 1.7, .45);
+    }
+    // main shark: a slow figure of eight
+    {
+      const w = .2, ax = W * (small ? .17 : .27), ay = H * .09, x = W * .5 + ax * Math.cos(w * t), y = H * .5 + ay * Math.sin(2 * w * t);
+      drawShark(x, y, -ax * w * Math.sin(w * t), 2 * ay * w * Math.cos(2 * w * t), small ? .66 * W : Math.min(.36 * W, .95 * H), t, 0, 1);
+    }
+    for (const p of plankton) {                                            // drifting specks
+      p.x -= p.s * .35; p.y += Math.sin(t * .5 + p.p) * .12;
+      if (p.x < 0) p.x = W; if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+      const i = p.x / cw | 0, j = p.y / ch | 0;
+      if (i >= 0 && i < cols && j >= 0 && j < rows && buf[j * cols + i] < p.d) buf[j * cols + i] = p.d;
+    }
+  }
+
+  let active = true, running = false, last = 0, T = 0;
+  function loop(now) {
+    if (!active) { running = false; return; }
+    requestAnimationFrame(loop);
+    if (now - last < 32) return;                                           // ~30 fps is plenty for text
+    T += Math.min((now - last) / 1000, .1); last = now;
+    step(T); render();
+  }
+  function kick() { if (active && !running && !reduce) { running = true; last = performance.now(); requestAnimationFrame(loop); } }
+
+  // fade the whole screen out as the page scrolls into the 3D floor, and stop drawing when it's gone
+  function onScroll() {
+    const o = 1 - clamp(scrollY / (innerHeight * .6), 0, 1);
+    wrap.style.opacity = o.toFixed(3);
+    wrap.style.visibility = o < .002 ? 'hidden' : 'visible';
+    active = o >= .002 && !document.hidden;
+    kick();
+  }
+
+  size();
+  if (reduce) { for (let k = 0; k < 14; k++) step(k * .4 + 3); render(); }
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', () => { size(); if (reduce) { for (let k = 0; k < 14; k++) step(k * .4 + 3); render(); } });
+  document.addEventListener('visibilitychange', onScroll);
+  if (document.fonts) document.fonts.ready.then(() => { size(); if (reduce) { for (let k = 0; k < 14; k++) step(k * .4 + 3); render(); } });
+  onScroll();
+})();
+</script>
 
 <header class="top">
   <a class="mark" href="#top">L<i>.</i>N</a>
