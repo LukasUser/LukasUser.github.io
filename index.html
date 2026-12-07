@@ -58,7 +58,7 @@
   body.ready #loader { opacity: 0; visibility: hidden; }
   @keyframes blink { 50% { opacity: 0; } }
 
-  .top { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; padding: 14px 32px; background: rgba(6, 8, 12, .62); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); border-bottom: 1px solid rgba(255, 255, 255, .08); }
+  .top { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; padding: 14px 32px; background: rgba(6, 8, 12, .62); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); border-bottom: 1px solid rgba(255, 255, 255, .08); opacity: var(--navo, 0); visibility: var(--navv, hidden); }
   .top > * { pointer-events: auto; }
   .mark { font-family: var(--serif); font-size: 24px; text-decoration: none; letter-spacing: -.01em; color: #fff; }
   .mark i { color: var(--amber); }
@@ -295,6 +295,8 @@
     const o = 1 - clamp(scrollY / (innerHeight * .6), 0, 1);
     wrap.style.opacity = o.toFixed(3);
     wrap.style.visibility = o < .002 ? 'hidden' : 'visible';
+    const root = document.documentElement.style;                            // top bar appears only once the shark has faded
+    root.setProperty('--navo', (1 - o).toFixed(3)); root.setProperty('--navv', o > .98 ? 'hidden' : 'visible');
     active = o >= .002 && !document.hidden;
     kick();
   }
@@ -317,7 +319,7 @@
 <section id="intro">
   <div class="beats" id="top">
     <div class="beat center" data-a="0" data-b=".15">
-      <h1>Lukas<br>Nilsson<em>.</em></h1>
+      <h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap">Lukas Nilsson</h1>
       <div class="cue">Scroll to walk the floor</div>
     </div>
   </div>
