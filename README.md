@@ -1,8 +1,8 @@
 # lukas-nilsson.com
 
-Portfolio site for Lukas Nilsson: developer (AI & integration) at Atlantic Packaging, into the tech side of finance. A blue ASCII shark swims across a black first screen; scroll down to his day job and side projects.
+Portfolio site for Lukas Nilsson: developer (AI & integration) at Atlantic Packaging, into the tech side of finance. A blue ASCII wave builds, curls and crashes on a black first screen; scroll down to his day job and side projects.
 
-- Single `index.html`: no build step, no dependencies. The ASCII shark is a procedural canvas animation drawn in plain JavaScript (no assets).
+- Single `index.html`: no build step, no dependencies. The ASCII wave is a procedural canvas animation (geometry plus spray particles) in plain JavaScript, no assets.
 
 Run locally by opening `index.html`, or with any static server (e.g. `python3 -m http.server`).
 
