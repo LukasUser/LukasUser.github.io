@@ -45,6 +45,10 @@
   a { color: inherit; }
   ::selection { background: var(--amber); color: #000; }
 
+  /* ASCII shark: the first screen. Black, fixed, fades out as you scroll. */
+  #ascii { position: fixed; inset: 0; z-index: 6; background: #000; pointer-events: none; }
+  #ac { width: 100%; height: 100%; display: block; }
+
   .top { position: fixed; top: 0; left: 0; right: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; padding: 14px 32px; background: rgba(6, 8, 12, .62); -webkit-backdrop-filter: blur(12px) saturate(1.2); backdrop-filter: blur(12px) saturate(1.2); border-bottom: 1px solid rgba(255, 255, 255, .08); opacity: var(--navo, 0); visibility: var(--navv, hidden); }
   .top > * { pointer-events: auto; }
   .mark { font-family: var(--serif); font-size: 24px; text-decoration: none; letter-spacing: -.01em; color: #fff; }
@@ -54,7 +58,7 @@
   .top nav a:hover, .top nav a:focus-visible { color: var(--amber); }
 
   #intro { position: relative; z-index: 10; height: 100vh; }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .tag { position: absolute; top: 28px; left: 32px; font-family: var(--mono); font-weight: 400; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: #4aa8ff; opacity: max(0, calc(1 - var(--navo, 0) * 4)); }
   html { scroll-behavior: smooth; }
   .cue { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--soft); display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .cue::after { content: ''; width: 1px; height: 44px; background: linear-gradient(var(--amber), transparent); animation: drip 2s ease-in-out infinite; transform-origin: top; }
@@ -109,6 +113,7 @@
     .top { padding: 12px 20px; }
     .top nav { gap: 18px; }
     .col { width: auto; margin: 0 24px; }
+    .tag { top: 22px; left: 20px; }
     .stat b { font-size: 2.6rem; }
     footer { padding: 24px; }
   }
@@ -131,7 +136,7 @@
 (() => {
   const wrap = document.getElementById('ascii'), cv = document.getElementById('ac'), ctx = cv.getContext('2d');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const COL = ['#ff4a3d', '#d02424', '#7a1212'];            // bright, mid, dim reds
+  const COL = ['#4aa8ff', '#2468d0', '#143c80'];            // bright, mid, dim blues
   const RAMP = ' .:-=+*#%@';
   const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
   const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -280,7 +285,7 @@
 </header>
 
 <section id="intro">
-  <h1 class="sr">Lukas Nilsson</h1>
+  <h1 class="tag">Lukas Nilsson</h1>
   <div id="top"></div>
   <div class="cue">Scroll</div>
 </section>
