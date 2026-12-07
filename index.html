@@ -58,7 +58,7 @@
   .top nav a:hover, .top nav a:focus-visible { color: var(--amber); }
 
   #intro { position: relative; z-index: 10; height: 100vh; }
-  .tag { position: absolute; top: 28px; left: 32px; font-family: var(--mono); font-weight: 400; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; color: #4aa8ff; opacity: max(0, calc(1 - var(--navo, 0) * 4)); }
+  .tag { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); padding-left: .42em; font-family: var(--mono); font-weight: 400; font-size: 15px; letter-spacing: .42em; text-transform: uppercase; white-space: nowrap; color: #8cc4ff; text-shadow: 0 0 10px #000, 0 0 3px #000, 0 0 24px #000; opacity: max(0, calc(1 - var(--navo, 0) * 4)); }
   html { scroll-behavior: smooth; }
   .cue { position: absolute; bottom: 36px; left: 50%; transform: translateX(-50%); font-family: var(--mono); font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--soft); display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .cue::after { content: ''; width: 1px; height: 44px; background: linear-gradient(var(--amber), transparent); animation: drip 2s ease-in-out infinite; transform-origin: top; }
@@ -113,7 +113,7 @@
     .top { padding: 12px 20px; }
     .top nav { gap: 18px; }
     .col { width: auto; margin: 0 24px; }
-    .tag { top: 22px; left: 20px; }
+    .tag { font-size: 12px; }
     .stat b { font-size: 2.6rem; }
     footer { padding: 24px; }
   }
@@ -148,7 +148,7 @@
     W = innerWidth; H = innerHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    fs = W < 700 ? 9 : 13;
+    fs = W < 700 ? 8 : 11;
     ctx.font = fs + 'px "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace';
     ctx.textBaseline = 'top';
     cw = ctx.measureText('M').width; ch = Math.round(fs * 1.05);
@@ -160,33 +160,48 @@
 
   // Shark in its own frame: u runs nose(0) -> tail tip(1), v is up toward the back fin.
   // Returns how "dense" that spot is, 0..1, which becomes the character.
+  const pw = Math.pow;
   function sharkD(u, v, t, ph) {
     if (u < 0 || u > 1) return 0;
-    v -= .05 * Math.sin(u * 5.4 - t * 3.1 + ph) * Math.pow(u, 1.5);        // swimming wave, stronger toward the tail
-    let d = 0;
+    v -= .045 * Math.sin(u * 5.2 - t * 3.0 + ph) * pw(u, 1.5);              // swimming wave, stronger toward the tail
     const bu = u / .8;
-    const w = bu <= 1 ? .1 * Math.pow(Math.max(Math.sin(Math.PI * Math.pow(bu, .7)), 0), .8) + .022 * bu : 0;
-    if (bu <= 1 && Math.abs(v) <= w) {
-      const e = (w - Math.abs(v)) / w;
-      d = (.55 + .3 * clamp(v / w, -1, 1)) * (.35 + .65 * sstep(0, .55, e));
-      if (u > .2 && u < .27 && Math.sin((u - .2) * 90) > .55 && Math.abs(v) < .7 * w) d *= .3;   // gill slits
-      if ((u - .08) * (u - .08) + (v - .028) * (v - .028) < .00018) d = 0;                       // eye
+    const w = bu <= 1 ? .082 * pw(Math.max(Math.sin(Math.PI * pw(bu, .62)), 0), .72) + .013 * bu : 0;
+    let d = 0;
+    if (w > 0 && Math.abs(v) <= w) {
+      const r = v / w;                                                     // -1 belly .. +1 back
+      let body = .3 + .7 * Math.sqrt(Math.max(0, 1 - r * r)) * (.72 + .28 * r);   // round, lit from above
+      const line = -.3 + .1 * Math.sin(u * 22 + 1);                        // wavy countershading line
+      if (r < line) body *= .42;                                           // pale belly
+      d = body;
+      if (u > .015 && u < .1 && Math.abs(v + .026 + (.1 - u) * .12) < .0032) d = .06;       // mouth line
+      if ((u - .095) * (u - .095) + (v - .02) * (v - .02) < .00011) d = 0;                    // eye
+      for (let k = 0; k < 5; k++) {                                        // gill slits, leaning back
+        const uc = .2 + .017 * k + .007 * r;
+        if (Math.abs(u - uc) < .0028 && Math.abs(r) < .62) { d *= .22; break; }
+      }
     }
-    if (u > .29 && u < .47) {                                                                      // dorsal fin
-      const h = u < .39 ? .125 * (u - .29) / .1 : .125 * Math.max(0, (.47 - u) / .08);
-      if (v > w - .012 && v < w + h) d = Math.max(d, .35 + .5 * (1 - (v - w) / (h + .001)));
+    // dorsal fin: tall, tip swept back, concave trailing edge
+    if (u > .29 && u < .465) {
+      const h = u < .4 ? .115 * pw((u - .29) / .11, .85) : .115 * pw(Math.max(0, 1 - (u - .4) / .065), 1.8);
+      if (v > w - .012 && v < w + h) d = Math.max(d, .72 - .35 * ((v - w) / (h + .001)));
     }
-    if (u > .31 && u < .54) {                                                                      // pectoral fin
-      const h = u < .46 ? .14 * (u - .31) / .15 : .14 * Math.max(0, (.54 - u) / .08);
-      if (v < -w + .012 && v > -w - h) d = Math.max(d, .3 + .35 * (1 - (-v - w) / (h + .001)));
+    // pectoral fin: long, curved, swept back and down
+    if (u > .3 && u < .535) {
+      const lo = -w - .12 * (u - .3) / .235;                              // leading edge
+      const hi = u < .46 ? -w + .012 : -w - .12 * pw((u - .46) / .075, 1.6); // concave trailing edge
+      if (v > lo && v < hi) d = Math.max(d, .62 - .3 * ((hi - v) / (hi - lo + .001)));
     }
-    if (u > .6 && u < .68 && v > w - .01 && v < w + .035 * (1 - Math.abs(u - .64) / .04)) d = Math.max(d, .5);   // 2nd dorsal
-    if (u > .63 && u < .71 && v < -w + .01 && v > -w - .04 * (1 - Math.abs(u - .67) / .04)) d = Math.max(d, .45); // anal fin
-    if (u >= .78) {                                                                                // tail, notched crescent
-      const s = (u - .78) / .22, a = Math.abs(v), lim = v > 0 ? .17 : .125;
-      if (a <= .02 + (lim - .02) * s && s <= .5 + .5 * (a / lim)) d = Math.max(d, .45 + .35 * (1 - s));
+    // small second dorsal and anal fins
+    if (u > .6 && u < .675) { const x = (u - .6) / .075, h = .042 * pw(Math.sin(Math.PI * pw(x, .8)), 1); if (v > w - .01 && v < w + h) d = Math.max(d, .55); }
+    if (u > .63 && u < .7) { const x = (u - .63) / .07, h = .046 * pw(Math.sin(Math.PI * pw(x, .8)), 1); if (v < -w + .01 && v > -w - h) d = Math.max(d, .5); }
+    // tail: big upper lobe, shorter lower lobe, notched crescent trailing edge
+    if (u >= .79) {
+      const s = (u - .79) / .21, a = Math.abs(v), up = v > 0, lim = up ? .15 : .105;
+      const h = .013 + (lim - .013) * pw(s, 1.1);
+      const edge = .93 + .07 * pw(Math.min(1, a / lim), .9);
+      if (a <= h && u <= edge) d = Math.max(d, .62 - .3 * s - .1 * (a / lim));
     }
-    return d;
+    return clamp(d, 0, 1);
   }
 
   // one shark: centre path, size and brightness
