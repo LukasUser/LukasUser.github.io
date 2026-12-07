@@ -45,7 +45,7 @@
   a { color: inherit; }
   ::selection { background: var(--amber); color: #000; }
 
-  /* ASCII wave: the first screen. Black, fixed, fades out as you scroll. */
+  /* ASCII shark: the first screen. Black, fixed, fades out as you scroll. */
   #ascii { position: fixed; inset: 0; z-index: 6; background: #000; pointer-events: none; }
   #ac { width: 100%; height: 100%; display: block; }
 
@@ -129,7 +129,8 @@
 
 <script>
 /* =========================================================
-   ASCII wave: a procedural breaking wave drawn as text.
+   ASCII shark: a procedural shark drawn as text, swimming a
+   figure-eight across a black screen, with a fading wake.
    Plain script (not part of the Three.js module) so it shows instantly.
    ========================================================= */
 (() => {
@@ -157,100 +158,72 @@
     plankton = Array.from({ length: Math.round(cols * rows / 110) }, () => ({ x: Math.random() * W, y: Math.random() * H, s: .4 + Math.random(), p: Math.random() * 6.28, d: .1 + Math.random() * .16 }));
   }
 
-  // ---------------------------------------------------------------
-  // Breaking wave. One loop (~11 s): the swell builds, the crest curls
-  // forward into a barrel, the lip falls and crashes into foam and spray,
-  // the water settles, and it starts again. Everything is geometry plus
-  // a few hundred spray particles; each frame is turned into characters.
-  // ---------------------------------------------------------------
-  const CYCLE = 11, HALF_PI = Math.PI / 2;
-  let spray = [], lastT = 0;
-  const ease = x => sstep(0, 1, x);
-  const hash = (i, j, k) => { let h = (Math.imul(i, 374761393) + Math.imul(j, 668265263) + Math.imul(k, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
-
-  function params(t) {
-    const p = (t % CYCLE) / CYCLE;
-    const Rmax = Math.min(.2 * H, .14 * W), yb = H * .8;
-    const R = Rmax * ease(p / .42) * (1 - .97 * ease((p - .72) / .24));       // swell grows, then collapses
-    const fall = ease((p - .6) / .2);
-    const te = -HALF_PI + 2.15 * ease((p - .24) / .42) + 1.1 * fall;          // lip curls forward, then drops at the crash
-    const hol = .7 * (1 - ease((p - .66) / .16));                             // barrel hollow fills at the crash                                        // lip thickens and drops
-    const bx = W * (.3 + .22 * p), by = yb - R;
-    return { t, p, R, te, hol, fall, bx, by, yb, Rh: hol * R, Hh: 2 * R, Lb: Math.max(20, 4.8 * R), tx: bx + 1.3 * R * Math.cos(te), ty: by + R * Math.sin(te) };
-  }
-
-  // is there water at this point?
-  function water(x, y, P) {
-    const sea = P.yb + 3 * Math.sin(x * .02 + P.t * 1.2) + 2 * Math.sin(x * .047 - P.t * .9);
-    if (P.R < 3) return y > sea;
-    const dx = x - P.bx, dy = y - P.by, dxs = dx > 0 ? dx / 1.3 : dx, r2 = dxs * dxs + dy * dy;   // barrel is stretched forward into a hook
-    if (r2 < P.Rh * P.Rh) return false;                                       // inside the barrel: air
-    if (x <= P.bx) {                                                          // back of the wave: long slope up to the crest
-      const u = clamp((x - (P.bx - P.Lb)) / P.Lb, 0, 1);
-      if (y > P.yb - P.Hh * Math.pow(sstep(0, 1, u), 1.5)) return true;
-    } else {                                                                  // floor of the barrel running out to the sea
-      const fl = P.by + P.Rh * .95, k = sstep(P.bx + .4 * P.R, P.bx + 2.1 * P.R, x);
-      if (y > fl + (P.yb - fl) * k) return true;
-      if (r2 <= P.R * P.R) {                                                  // the curling lip, an arc thickest at the crest
-        const th = Math.atan2(dy, dxs);
-        if (th >= -HALF_PI && th <= P.te) {
-          const f = (th + HALF_PI) / (P.te + HALF_PI + 1e-6);
-          const rin = Math.max(P.Rh, P.R * (1 - (.34 - .31 * Math.pow(f, .8)))) * (1 - P.fall);
-          if (r2 >= rin * rin) return true;
-        }
+  // Shark in its own frame: u runs nose(0) -> tail tip(1), v is up toward the back fin.
+  // Returns how "dense" that spot is, 0..1, which becomes the character.
+  const pw = Math.pow;
+  function sharkD(u, v, t, ph) {
+    if (u < 0 || u > 1) return 0;
+    v -= .045 * Math.sin(u * 5.2 - t * 3.0 + ph) * pw(u, 1.5);              // swimming wave, stronger toward the tail
+    const bu = u / .8;
+    const w = bu <= 1 ? .082 * pw(Math.max(Math.sin(Math.PI * pw(bu, .62)), 0), .72) + .013 * bu : 0;
+    let d = 0;
+    if (w > 0 && Math.abs(v) <= w) {
+      const r = v / w;                                                     // -1 belly .. +1 back
+      let body = .3 + .7 * Math.sqrt(Math.max(0, 1 - r * r)) * (.72 + .28 * r);   // round, lit from above
+      const line = -.3 + .1 * Math.sin(u * 22 + 1);                        // wavy countershading line
+      if (r < line) body *= .42;                                           // pale belly
+      d = body;
+      if (u > .015 && u < .1 && Math.abs(v + .026 + (.1 - u) * .12) < .0032) d = .06;       // mouth line
+      if ((u - .095) * (u - .095) + (v - .02) * (v - .02) < .00011) d = 0;                    // eye
+      for (let k = 0; k < 5; k++) {                                        // gill slits, leaning back
+        const uc = .2 + .017 * k + .007 * r;
+        if (Math.abs(u - uc) < .0028 && Math.abs(r) < .62) { d *= .22; break; }
       }
     }
-    return y > sea;
+    // dorsal fin: tall, tip swept back, concave trailing edge
+    if (u > .29 && u < .465) {
+      const h = u < .4 ? .115 * pw((u - .29) / .11, .85) : .115 * pw(Math.max(0, 1 - (u - .4) / .065), 1.8);
+      if (v > w - .012 && v < w + h) d = Math.max(d, .72 - .35 * ((v - w) / (h + .001)));
+    }
+    // pectoral fin: long, curved, swept back and down
+    if (u > .3 && u < .535) {
+      const lo = -w - .12 * (u - .3) / .235;                              // leading edge
+      const hi = u < .46 ? -w + .012 : -w - .12 * pw((u - .46) / .075, 1.6); // concave trailing edge
+      if (v > lo && v < hi) d = Math.max(d, .62 - .3 * ((hi - v) / (hi - lo + .001)));
+    }
+    // small second dorsal and anal fins
+    if (u > .6 && u < .675) { const x = (u - .6) / .075, h = .042 * pw(Math.sin(Math.PI * pw(x, .8)), 1); if (v > w - .01 && v < w + h) d = Math.max(d, .55); }
+    if (u > .63 && u < .7) { const x = (u - .63) / .07, h = .046 * pw(Math.sin(Math.PI * pw(x, .8)), 1); if (v < -w + .01 && v > -w - h) d = Math.max(d, .5); }
+    // tail: big upper lobe, shorter lower lobe, notched crescent trailing edge
+    if (u >= .79) {
+      const s = (u - .79) / .21, a = Math.abs(v), up = v > 0, lim = up ? .15 : .105;
+      const h = .013 + (lim - .013) * pw(s, 1.1);
+      const edge = .93 + .07 * pw(Math.min(1, a / lim), .9);
+      if (a <= h && u <= edge) d = Math.max(d, .62 - .3 * s - .1 * (a / lim));
+    }
+    return clamp(d, 0, 1);
   }
 
-  function addSpray(x, y, vx, vy, life) { if (spray.length < 600) spray.push({ x, y, vx, vy, life, max: life }); }
-
-  function step(t) {
-    const dt = clamp(t - lastT, 0, .1); lastT = t;
-    if (t < dt) spray = [];
-    buf.fill(0);
-    const P = params(t), top = P.by - P.R - 10;
-    // spray: thrown off the lip while it curls, and a big burst when it crashes
-    if (P.p > .3 && P.p < .66 && P.R > 6) for (let n = 0; n < 2; n++) addSpray(P.tx, P.ty, 30 + Math.random() * 90, -20 - Math.random() * 80, .6 + Math.random() * .6);
-    if (P.p > .6 && P.p < .74) for (let n = 0; n < 9; n++) { const a = -HALF_PI + (Math.random() - .5) * 1.7; const v = 120 + Math.random() * 300; addSpray(P.tx + (Math.random() - .5) * P.R * .5, P.yb - 6, Math.cos(a) * v * 1.1, Math.sin(a) * v, .8 + Math.random() * .9); }
-    if (P.p > .74 && P.p < .84) for (let n = 0; n < 3; n++) addSpray(P.bx + (Math.random() - .3) * P.R * 1.6, P.yb - 6, (Math.random() - .3) * 120, -60 - Math.random() * 160, .5 + Math.random() * .6);
-
-    const e1x = cw * 1.3, e1y = ch * 1.3, e2x = cw * 3, e2y = ch * 3;
-    for (let j = 0; j < rows; j++) {
-      const y = j * ch + ch / 2;
-      if (y < top) continue;
-      const seaRow = y > P.yb - 8;
-      const i0 = seaRow ? 0 : Math.max(0, Math.floor((P.bx - P.Lb - 20) / cw)), i1 = seaRow ? cols - 1 : Math.min(cols - 1, Math.ceil((P.bx + P.R * 1.5 + 20) / cw));
+  // one shark: centre path, size and brightness
+  function drawShark(cx, cy, hx, hy, L, t, ph, bright) {
+    const sp = Math.hypot(hx, hy) || 1; hx /= sp; hy /= sp;
+    const side = clamp(hx * 2.6, -1, 1), sgn = side >= 0 ? 1 : -1, vs = Math.max(Math.abs(side), .12);
+    const nx = hy * sgn, ny = -hx * sgn;                       // unit vector toward the shark's back
+    const R = .64 * L;
+    const i0 = Math.max(0, Math.floor((cx - R) / cw)), i1 = Math.min(cols - 1, Math.ceil((cx + R) / cw));
+    const j0 = Math.max(0, Math.floor((cy - R) / ch)), j1 = Math.min(rows - 1, Math.ceil((cy + R) / ch));
+    for (let j = j0; j <= j1; j++) {
+      const py = j * ch + ch / 2 - cy;
       for (let i = i0; i <= i1; i++) {
-        const x = i * cw + cw / 2;
-        if (!water(x, y, P)) continue;
-        const dx = x - P.bx, dy = y - P.by;
-        let d, flat = false;
-        if (y > P.yb - 8 && (x < P.bx - P.Lb || x > P.bx + P.R * 2.2 || P.R < 3)) {    // open sea: slow horizontal ripples
-          const dep = Math.max(0, (y - P.yb) / (H - P.yb));
-          flat = true;
-          d = (.2 + .16 * Math.sin((y - P.yb) * .5 + 2 * Math.sin(x * .011 + t * .4) - t * 1.1)) * (1 - .55 * dep);
-        } else {                                                                      // the wave itself: flowing rings around the barrel
-          const r = Math.sqrt(dx * dx + dy * dy);
-          d = .3 + .17 * Math.sin(r * .17 - t * 2.4 + dy * .02) + .18 * Math.max(0, 1 - (y - (P.by - P.R)) / (P.Hh + 1));
-        }
-        // foam: bright wherever water meets air, in two bands
-        let e1 = 0, e2 = 0;
-        if (!water(x - e1x, y, P)) e1++; if (!water(x + e1x, y, P)) e1++; if (!water(x, y - e1y, P)) e1++; if (!water(x, y + e1y, P)) e1++;
-        if (flat) { if (e1) d = Math.max(d, .5); }
-        else if (e1) d = Math.max(d, .62 + .1 * e1);
-        else if (!water(x - e2x, y - e2y, P) || !water(x + e2x, y - e2y, P) || !water(x, y - e2y, P) || !water(x - e2x, y, P)) d = Math.max(d, .5);
-        if (hash(i, j, (t * 7) | 0) < (flat ? .012 : .045)) d = Math.max(d, flat ? .65 : .92);   // bubbles
-        if (P.fall > .05 && e1 && !flat) d = Math.max(d, .95);                                  // white water on the crash
-        buf[j * cols + i] = clamp(d, 0, 1);
+        const px = i * cw + cw / 2 - cx;
+        const u = .5 - (px * hx + py * hy) / L;
+        if (u < 0 || u > 1) continue;
+        const v = (px * nx + py * ny) / (L * vs);
+        if (v > .3 || v < -.3) continue;
+        const d = sharkD(u, v, t, ph) * bright;
+        const k = j * cols + i;
+        if (d > buf[k]) buf[k] = d;
       }
-    }
-    // spray particles: simple projectiles that fade
-    for (let k = spray.length - 1; k >= 0; k--) {
-      const s = spray[k]; s.vy += 560 * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
-      if (s.life <= 0 || s.y > H || s.x > W + 20) { spray.splice(k, 1); continue; }
-      const i = s.x / cw | 0, j = s.y / ch | 0;
-      if (i >= 0 && i < cols && j >= 0 && j < rows) buf[j * cols + i] = Math.max(buf[j * cols + i], .4 + .55 * (s.life / s.max));
     }
   }
 
@@ -269,6 +242,27 @@
     }
   }
 
+  function step(t) {
+    for (let i = 0; i < buf.length; i++) buf[i] *= .8;                    // wake fades behind the shark
+    const small = W < 700;
+    // distant shark (smaller, dimmer, own path)
+    {
+      const w = .17, x = W * .5 + W * .42 * Math.cos(w * t + 2.2), y = H * .5 + H * .2 * Math.sin(2 * w * t + 1.1);
+      drawShark(x, y, -W * .42 * w * Math.sin(w * t + 2.2), 2 * H * .2 * w * Math.cos(2 * w * t + 1.1), (small ? .36 : .17) * W, t, 1.7, .45);
+    }
+    // main shark: a slow figure of eight
+    {
+      const w = .2, ax = W * (small ? .17 : .27), ay = H * .09, x = W * .5 + ax * Math.cos(w * t), y = H * .5 + ay * Math.sin(2 * w * t);
+      drawShark(x, y, -ax * w * Math.sin(w * t), 2 * ay * w * Math.cos(2 * w * t), small ? .66 * W : Math.min(.36 * W, .95 * H), t, 0, 1);
+    }
+    for (const p of plankton) {                                            // drifting specks
+      p.x -= p.s * .35; p.y += Math.sin(t * .5 + p.p) * .12;
+      if (p.x < 0) p.x = W; if (p.y < 0) p.y = H; if (p.y > H) p.y = 0;
+      const i = p.x / cw | 0, j = p.y / ch | 0;
+      if (i >= 0 && i < cols && j >= 0 && j < rows && buf[j * cols + i] < p.d) buf[j * cols + i] = p.d;
+    }
+  }
+
   let active = true, running = false, last = 0, T = 0;
   function loop(now) {
     if (!active) { running = false; return; }
@@ -284,18 +278,18 @@
     const o = 1 - clamp(scrollY / (innerHeight * .9), 0, 1);
     wrap.style.opacity = o.toFixed(3);
     wrap.style.visibility = o < .002 ? 'hidden' : 'visible';
-    const root = document.documentElement.style;                            // top bar appears only once the wave has faded
+    const root = document.documentElement.style;                            // top bar appears only once the shark has faded
     root.setProperty('--navo', (1 - o).toFixed(3)); root.setProperty('--navv', o > .98 ? 'hidden' : 'visible');
     active = o >= .002 && !document.hidden;
     kick();
   }
 
   size();
-  if (reduce) { spray = []; step(.5 * CYCLE); render(); }
+  if (reduce) { for (let k = 0; k < 14; k++) step(k * .4 + 3); render(); }
   addEventListener('scroll', onScroll, { passive: true });
-  addEventListener('resize', () => { size(); if (reduce) { spray = []; step(.5 * CYCLE); render(); } });
+  addEventListener('resize', () => { size(); if (reduce) { for (let k = 0; k < 14; k++) step(k * .4 + 3); render(); } });
   document.addEventListener('visibilitychange', onScroll);
-  if (document.fonts) document.fonts.ready.then(() => { size(); if (reduce) { spray = []; step(.5 * CYCLE); render(); } });
+  if (document.fonts) document.fonts.ready.then(() => { size(); if (reduce) { for (let k = 0; k < 14; k++) step(k * .4 + 3); render(); } });
   onScroll();
 })();
 </script>
